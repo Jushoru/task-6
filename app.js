@@ -1,14 +1,36 @@
-export default function (express, bodyParser, createReadStream, crypto, http, mongoose) {
+export default (express, bodyParser, createReadStream, crypto, http, CORS, writeFileSync, mongoose) => {
   const app = express();
   const login = 'lampenkopf';
+  const file = import.meta.url.substring(process.platform === 'win32' ? 8 : 7);
+  const dir = file.substring(0, file.lastIndexOf('/'));
+
+  app.set('views', dir);
+  app.set('view engine', 'pug');
+  app.set('view cache', false);
 
   app.use((req, res, next) => {
-    res.set({
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,OPTIONS,DELETE',
-      'Access-Control-Allow-Headers': 'ngrok-skip-browser-warning'
-    });
+    res.set(CORS);
     next();
+  });
+
+  app.use('/wordpress', (req, res) => {
+    const target = http.request(
+      process.env.WP_URL + req.originalUrl,
+      { method: req.method, headers: { ...req.headers, 'x-forwarded-proto': 'https' } },
+      (response) => {
+        res.writeHead(response.statusCode, { ...response.headers, ...CORS });
+        response.on('error', () => res.end());
+        response.pipe(res);
+      }
+    );
+    target.on('error', (error) => {
+      if (res.headersSent) {
+        res.end();
+      } else {
+        res.status(502).type('text/plain').send(error.message);
+      }
+    });
+    req.pipe(target);
   });
 
   app.use(bodyParser.urlencoded({ extended: false }));
@@ -20,7 +42,7 @@ export default function (express, bodyParser, createReadStream, crypto, http, mo
 
   app.get('/code/', (req, res) => {
     res.type('text/plain');
-    createReadStream(import.meta.url.substring(process.platform === 'win32' ? 8 : 7)).pipe(res);
+    createReadStream(file).pipe(res);
   });
 
   app.get('/sha1/:input/', (req, res) => {
@@ -64,9 +86,19 @@ export default function (express, bodyParser, createReadStream, crypto, http, mo
     }
   });
 
+  app.post('/render/', async (req, res) => {
+    try {
+      const response = await fetch(req.query.addr);
+      writeFileSync(`${dir}/render.pug`, await response.text());
+      res.render('render', { login, random2: req.body?.random2, random3: req.body?.random3 });
+    } catch (error) {
+      res.status(500).type('text/plain').send(error.message);
+    }
+  });
+
   app.all(/.*/, (req, res) => {
     res.type('text/plain').send(login);
   });
 
   return app;
-}
+};

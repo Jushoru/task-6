@@ -16,7 +16,7 @@ export default (express, bodyParser, createReadStream, crypto, http, CORS, write
   app.use('/wordpress', (req, res) => {
     const target = http.request(
       process.env.WP_URL + req.originalUrl,
-      { method: req.method, headers: { ...req.headers, 'x-forwarded-proto': 'https' } },
+      { method: req.method, agent: false, headers: { ...req.headers, connection: 'close', 'x-forwarded-proto': 'https' } },
       (response) => {
         res.writeHead(response.statusCode, { ...response.headers, ...CORS });
         response.on('error', () => res.end());

@@ -1,4 +1,4 @@
-export default function (express, bodyParser, createReadStream, crypto, http) {
+export default function (express, bodyParser, createReadStream, crypto, http, mongoose) {
   const app = express();
   const login = 'lampenkopf';
 
@@ -15,7 +15,7 @@ export default function (express, bodyParser, createReadStream, crypto, http) {
   app.use(bodyParser.json());
 
   app.get('/login/', (req, res) => {
-    res.send(login);
+    res.type('text/plain').send(login);
   });
 
   app.get('/code/', (req, res) => {
@@ -48,8 +48,24 @@ export default function (express, bodyParser, createReadStream, crypto, http) {
   app.get('/req/', proxy);
   app.post('/req/', proxy);
 
+  app.post('/insert/', async (req, res) => {
+    const { login, password, URL } = req.body ?? {};
+    let connection;
+    try {
+      connection = mongoose.createConnection(URL, { useNewUrlParser: true, useUnifiedTopology: true });
+      await connection;
+      const User = connection.model('User', new mongoose.Schema({ login: String, password: String }), 'users');
+      const user = await User.create({ login, password });
+      res.json(user);
+    } catch (error) {
+      res.status(500).type('text/plain').send(error.message);
+    } finally {
+      connection?.close();
+    }
+  });
+
   app.all(/.*/, (req, res) => {
-    res.send(login);
+    res.type('text/plain').send(login);
   });
 
   return app;
